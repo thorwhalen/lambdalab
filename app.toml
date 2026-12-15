@@ -2,10 +2,15 @@
 #
 # Frontend: Vite/React SPA, built to `frontend/`, mounted by enlace at /lambdalab/.
 # Backend:  server.py (FastAPI) → mounted at /api/lambdalab/. Serves the
-#           nickname-only challenge leaderboards. No accounts, no personal data.
+#           nickname-only challenge leaderboards. No personal data.
 display_name = "LambdaLab"
 description = "The theory of computation, for curious minds."
 access = "public"
+
+# The platform's per-user store (/api/lambdalab/store/...): a signed-in person's progress is kept
+# there, a visitor's in their own browser. Keep this line above every [table], or TOML reads it as
+# that table's key and the store stays off.
+user_store = true
 
 frontend_dir = "frontend"
 
