@@ -1,10 +1,16 @@
 /**
  * Learner progress — the progressive-disclosure state machine.
  *
- * Everything lives in localStorage. There are no accounts, so "who you are" is
- * a nickname you can change at will, and "what you've unlocked" is a per-lesson
- * integer: `levelReached`. Every activity and every prose section asks the same
- * question — "is my level <= levelReached?" — and shows itself only if so.
+ * "What you've unlocked" is a per-lesson integer: `levelReached`. Every activity
+ * and every prose section asks the same question — "is my level <= levelReached?"
+ * — and shows itself only if so.
+ *
+ * This store is what the page reads. The lessons in it are a view of one document,
+ * kept in this browser for a visitor and in the account for a signed-in person:
+ * every action below hands a change to the keeper (`progress-keeper.ts`), which
+ * saves it and sets `lessons` here. The nickname is different: it is shown on the
+ * public leaderboards, so it stays on the device, under its own key, and is never
+ * tied to an account.
  *
  * The one rule that makes this feel good rather than gatey: a rung opens as soon
  * as you have solved `toAdvance` puzzles at the current rung. You are never
@@ -14,9 +20,14 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { mergeLessons, readOld } from './progress-doc';
+import { createProgressKeeper, type LessonsChange } from './progress-keeper';
 import type { LessonProgress, Progress, PuzzleRecord } from './types';
 
-const STORAGE_KEY = 'lambdalab.progress.v1';
+const NICKNAME_KEY = 'lambdalab.nickname.v1';
+
+/** The page's one keeper. Nothing is read until `open()` (see `main.tsx`). */
+export const keeper = createProgressKeeper();
 
 /**
  * A stable empty map for "this lesson has no solves yet".
@@ -35,43 +46,19 @@ const emptyLesson = (): LessonProgress => ({
   seen: [],
 });
 
-/**
- * Put `before` (the progress a reset removed) back under `now` (the progress made since).
- * The Undo of a reset may come long after it (its toast stays until closed), so it must
- * not take away what was done in between: a puzzle solved on both sides keeps the better
- * score, the first solve time and every attempt; a lesson keeps its higher rung and every
- * section seen.
- */
-export function mergeLessons(
-  before: Progress['lessons'],
-  now: Progress['lessons'],
-): Progress['lessons'] {
-  const out: Progress['lessons'] = { ...before };
-  for (const [id, cur] of Object.entries(now)) {
-    const old = before[id];
-    if (!old) {
-      out[id] = cur;
-      continue;
-    }
-    const solved: Record<string, PuzzleRecord> = { ...old.solved };
-    for (const [pid, rec] of Object.entries(cur.solved)) {
-      const prev = old.solved[pid];
-      solved[pid] = prev
-        ? {
-            best: Math.max(prev.best, rec.best),
-            attempts: prev.attempts + rec.attempts,
-            solvedAt: Math.min(prev.solvedAt, rec.solvedAt),
-          }
-        : rec;
-    }
-    out[id] = {
-      levelReached: Math.max(old.levelReached, cur.levelReached),
-      solved,
-      seen: [...new Set([...old.seen, ...cur.seen])],
-    };
+/** The nickname chosen in an earlier version of the page, which kept it with the progress. */
+function oldNickname(): string | null {
+  try {
+    return readOld(localStorage)?.nickname ?? null;
+  } catch {
+    return null; // storage is blocked
   }
-  return out;
 }
+
+/** A change to one lesson, starting from what it holds at that moment. */
+const inLesson =
+  (id: string, change: (lesson: LessonProgress) => LessonProgress): LessonsChange =>
+  (lessons) => ({ ...lessons, [id]: change(lessons[id] ?? emptyLesson()) });
 
 interface ProgressStore extends Progress {
   setNickname: (name: string) => void;
@@ -107,47 +94,44 @@ interface ProgressStore extends Progress {
 export const useProgress = create<ProgressStore>()(
   persist(
     (set, get) => ({
-      nickname: null,
-      lessons: {},
+      nickname: oldNickname(),
+      lessons: keeper.get().lessons,
 
       setNickname: (name) => set({ nickname: name.trim().slice(0, 16) || null }),
 
       lesson: (lessonId) => get().lessons[lessonId] ?? emptyLesson(),
 
       recordSolve: (lessonId, puzzleId, score) => {
-        const lesson = get().lesson(lessonId);
-        const prior = lesson.solved[puzzleId];
-        const isFirst = prior === undefined;
-        const solved = {
-          ...lesson.solved,
-          [puzzleId]: {
-            best: Math.max(score, prior?.best ?? 0),
-            attempts: (prior?.attempts ?? 0) + 1,
-            solvedAt: prior?.solvedAt ?? Date.now(),
-          },
-        };
-        set((s) => ({
-          lessons: { ...s.lessons, [lessonId]: { ...lesson, solved } },
-        }));
+        const isFirst = get().lesson(lessonId).solved[puzzleId] === undefined;
+        const now = Date.now();
+        keeper.act(
+          inLesson(lessonId, (lesson) => {
+            const prior = lesson.solved[puzzleId];
+            const record = {
+              ...prior,
+              best: Math.max(score, prior?.best ?? 0),
+              attempts: (prior?.attempts ?? 0) + 1,
+              solvedAt: prior?.solvedAt ?? now,
+            };
+            return { ...lesson, solved: { ...lesson.solved, [puzzleId]: record } };
+          }),
+        );
         return isFirst;
       },
 
       recordAttempt: (lessonId, puzzleId) => {
-        const lesson = get().lesson(lessonId);
-        const prior = lesson.solved[puzzleId];
         // Only *solved* puzzles are stored, so an attempt on an unsolved puzzle
         // has nowhere to go — and that is fine. We count attempts to compute the
         // first-try bonus, which only matters once you actually solve it.
-        if (!prior) return;
-        set((s) => ({
-          lessons: {
-            ...s.lessons,
-            [lessonId]: {
-              ...lesson,
-              solved: { ...lesson.solved, [puzzleId]: { ...prior, attempts: prior.attempts + 1 } },
-            },
-          },
-        }));
+        if (!get().lesson(lessonId).solved[puzzleId]) return;
+        keeper.act(
+          inLesson(lessonId, (lesson) => {
+            const prior = lesson.solved[puzzleId];
+            if (!prior) return lesson;
+            const record = { ...prior, attempts: prior.attempts + 1 };
+            return { ...lesson, solved: { ...lesson.solved, [puzzleId]: record } };
+          }),
+        );
       },
 
       solvedAtLevel: (lessonId, levelOf, level, sameAs = (id) => id) => {
@@ -156,34 +140,33 @@ export const useProgress = create<ProgressStore>()(
       },
 
       advanceTo: (lessonId, level) => {
-        const lesson = get().lesson(lessonId);
-        if (level <= lesson.levelReached) return;
-        set((s) => ({
-          lessons: { ...s.lessons, [lessonId]: { ...lesson, levelReached: level } },
-        }));
+        if (level <= get().lesson(lessonId).levelReached) return;
+        keeper.act(
+          inLesson(lessonId, (lesson) => ({ ...lesson, levelReached: Math.max(level, lesson.levelReached) })),
+        );
       },
 
       markSeen: (lessonId, sectionId) => {
-        const lesson = get().lesson(lessonId);
-        if (lesson.seen.includes(sectionId)) return;
-        set((s) => ({
-          lessons: {
-            ...s.lessons,
-            [lessonId]: { ...lesson, seen: [...lesson.seen, sectionId] },
-          },
-        }));
+        if (get().lesson(lessonId).seen.includes(sectionId)) return;
+        keeper.act(
+          inLesson(lessonId, (lesson) => ({ ...lesson, seen: [...new Set([...lesson.seen, sectionId])] })),
+        );
       },
 
-      resetLesson: (lessonId) =>
-        set((s) => ({ lessons: { ...s.lessons, [lessonId]: emptyLesson() } })),
+      resetLesson: (lessonId) => keeper.act(({ [lessonId]: _gone, ...others }) => others),
 
-      resetAll: () => set({ lessons: {} }),
-      restoreLessons: (lessons) => set({ lessons }),
-      undoReset: (before) => set((s) => ({ lessons: mergeLessons(before, s.lessons) })),
+      resetAll: () => keeper.act(() => ({})),
+      restoreLessons: (lessons) => keeper.act(() => lessons),
+      undoReset: (before) => keeper.act((now) => mergeLessons(before, now)),
     }),
-    { name: STORAGE_KEY },
+    { name: NICKNAME_KEY, partialize: ({ nickname }) => ({ nickname }) },
   ),
 );
+
+keeper.subscribe(() => {
+  const { lessons } = keeper.get();
+  if (lessons !== useProgress.getState().lessons) useProgress.setState({ lessons });
+});
 
 /**
  * The advancement check, in one place so every activity behaves identically.

@@ -135,7 +135,7 @@ export interface Board {
 }
 
 // ---------------------------------------------------------------------------
-// Progress (localStorage; no accounts)
+// Progress (in the browser, or in the account: see progress-keeper.ts)
 // ---------------------------------------------------------------------------
 
 export interface PuzzleRecord {
@@ -156,7 +156,7 @@ export interface LessonProgress {
 }
 
 export interface Progress {
-  /** Display name used on leaderboards. Nickname only — never an identity. */
+  /** Display name used on leaderboards. Nickname only — never an identity, and kept on the device. */
   nickname: string | null;
   lessons: Record<string, LessonProgress>;
 }

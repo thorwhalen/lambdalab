@@ -1,8 +1,9 @@
 """Backend for LambdaLab — the challenge leaderboards.
 
-Mounted by enlace at ``/api/lambdalab``. There are no accounts and no personal
+Mounted by enlace at ``/api/lambdalab``. It knows no accounts and no personal
 data: a learner picks a nickname, it lives in their browser's localStorage, and
-it is the only thing that ever reaches this server alongside a score.
+it is the only thing that ever reaches this server alongside a score. (A signed-in
+learner's progress is kept by the platform's per-user store, not here.)
 
 Storage is one JSON file per board under ``$LAMBDALAB_DATA_DIR`` (default
 ``~/.local/share/lambdalab``). A board holds at most one entry per nickname —
