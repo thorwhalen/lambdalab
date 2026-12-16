@@ -264,6 +264,21 @@ describe('somebody else at the same page', () => {
     expect(left).toHaveBeenCalledOnce();
   });
 
+  it('a save of the last person that never ends does not hold up the next one’s', async () => {
+    const { keeper, platform } = page({ user: 'ada' });
+    await keeper.open();
+    platform.silent = true;
+    keeper.act(solve('adas'));
+    await quiet();
+    platform.silent = false;
+    platform.user = 'bob';
+    await keeper.refresh();
+    keeper.act(solve('bobs'));
+    await quiet();
+    expect(solvedIn(platform.of('bob'))).toEqual(['bobs']);
+    expect(keeper.get()).toMatchObject({ saving: false, unsaved: false });
+  });
+
   it('after a sign-out the device copy is back, without the account’s progress', async () => {
     const { keeper, platform, storage } = page({ user: 'ada' });
     await keeper.open();

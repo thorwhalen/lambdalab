@@ -159,6 +159,7 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
       // Found out by a save: whoever is there now is already being read, so not a change to come.
       if (!asking && !leaving) user = undefined;
       waiting = [];
+      sending = false; // a save still under way is the last person's
       settle(true);
       leaveListeners.forEach((tell) => tell());
     }
@@ -183,12 +184,11 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
     if (where === 'account') {
       sending = true;
       await done;
+      if (on !== shown) return send(); // somebody else is here now: theirs, if any is waiting
       sending = false;
     }
-    if (on === shown) {
-      settle(doc.get().error === null);
-      if (failed) waiting = [...batch, ...waiting];
-    }
+    settle(doc.get().error === null);
+    if (failed) waiting = [...batch, ...waiting];
     publish();
     if (!failed) await sendBatches();
   }
