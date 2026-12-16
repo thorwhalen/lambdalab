@@ -60,6 +60,24 @@ const inLesson =
   (id: string, change: (lesson: LessonProgress) => LessonProgress): LessonsChange =>
   (lessons) => ({ ...lessons, [id]: change(lessons[id] ?? emptyLesson()) });
 
+export type Undo = () => void;
+
+/**
+ * Remove lessons, and note which as it happens: what is saved may hold more than the screen does
+ * (another tab, another device), and the change may run again on a newer copy. So the Undo gives
+ * back everything that any of its runs removed.
+ */
+function remove(isRemoved: (lessonId: string) => boolean): Undo | null {
+  if (!keeper.get().ready) return null;
+  let removed: Progress['lessons'] = {};
+  keeper.act((lessons) => {
+    const part = (gone: boolean) => Object.fromEntries(Object.entries(lessons).filter(([id]) => isRemoved(id) === gone));
+    removed = mergeLessons(removed, part(true), 'max');
+    return part(false);
+  });
+  return () => keeper.act((now) => mergeLessons(removed, now));
+}
+
 interface ProgressStore extends Progress {
   setNickname: (name: string) => void;
   lesson: (lessonId: string) => LessonProgress;
@@ -83,12 +101,14 @@ interface ProgressStore extends Progress {
   /** Unlock the next rung. Idempotent; never goes backwards. */
   advanceTo: (lessonId: string, level: number) => void;
   markSeen: (lessonId: string, sectionId: string) => void;
-  resetLesson: (lessonId: string) => void;
-  resetAll: () => void;
+  /**
+   * Forget a lesson, or all of them. Returns its Undo, which brings back what was removed and keeps
+   * the progress made since; `null`, and nothing is done, until the saved progress is on screen.
+   */
+  resetLesson: (lessonId: string) => Undo | null;
+  resetAll: () => Undo | null;
   /** Put lessons back exactly as they were. */
   restoreLessons: (lessons: Progress['lessons']) => void;
-  /** The Undo of a reset: bring back what it removed, keeping progress made since (`mergeLessons`). */
-  undoReset: (before: Progress['lessons']) => void;
 }
 
 export const useProgress = create<ProgressStore>()(
@@ -153,11 +173,9 @@ export const useProgress = create<ProgressStore>()(
         );
       },
 
-      resetLesson: (lessonId) => keeper.act(({ [lessonId]: _gone, ...others }) => others),
-
-      resetAll: () => keeper.act(() => ({})),
+      resetLesson: (lessonId) => remove((id) => id === lessonId),
+      resetAll: () => remove(() => true),
       restoreLessons: (lessons) => keeper.act(() => lessons),
-      undoReset: (before) => keeper.act((now) => mergeLessons(before, now)),
     }),
     { name: NICKNAME_KEY, partialize: ({ nickname }) => ({ nickname }) },
   ),

@@ -19,7 +19,7 @@ import { Link } from 'react-router-dom';
 import type { Lesson } from '../core/types';
 import { useProgress } from '../core/progress';
 import { LevelLadder } from './LevelLadder';
-import { ProgressNotice } from './ProgressNotice';
+import { ProgressNotice, useKept } from './ProgressNotice';
 import { ResourceShelf } from './ResourceShelf';
 import { Button } from './ui';
 
@@ -40,6 +40,7 @@ export interface LessonShellProps {
 export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellProps) {
   const reached = useProgress((s) => s.lessons[lesson.id]?.levelReached ?? 1);
   const resetLesson = useProgress((s) => s.resetLesson);
+  const { ready } = useKept();
   const [viewing, setViewing] = useState<number | null>(null);
 
   // Default to the frontier: the newest thing you unlocked is the thing you
@@ -81,6 +82,7 @@ export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellPro
               <Button
                 variant="danger"
                 className="w-full !py-1.5 !text-xs"
+                disabled={!ready}
                 onClick={() => resetWithUndo(() => resetLesson(lesson.id), `Progress in “${lesson.title}” reset`, () => setViewing(1))}
               >
                 Reset this lesson

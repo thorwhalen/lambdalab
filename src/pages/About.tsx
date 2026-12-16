@@ -1,7 +1,7 @@
 /** What this is, who it is for, and the principles it is built on. */
 import { resetWithUndo } from '../core/reset-undo';
 import { useProgress } from '../core/progress';
-import { ProgressNotice } from '../components/ProgressNotice';
+import { ProgressNotice, useKept } from '../components/ProgressNotice';
 import { Button } from '../components/ui';
 
 const PRINCIPLES: Array<{ title: string; body: string }> = [
@@ -33,6 +33,7 @@ const PRINCIPLES: Array<{ title: string; body: string }> = [
 
 export function About() {
   const { nickname, setNickname, resetAll } = useProgress();
+  const { ready } = useKept();
 
   return (
     <div className="max-w-3xl">
@@ -81,6 +82,7 @@ export function About() {
           <ProgressNotice className="mb-4" />
           <Button
             variant="danger"
+            disabled={!ready}
             onClick={() => resetWithUndo(resetAll, 'All your progress erased')}
           >
             Erase all my progress

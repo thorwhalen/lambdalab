@@ -87,12 +87,31 @@ describe('progress saved by an earlier version', () => {
   });
 
   it('leaves alone a browser with nothing old, or with something it cannot read', () => {
-    for (const old of [undefined, 'not json', '{"state":null}', '{"state":{"lessons":{"a":5}}}']) {
+    for (const old of [undefined, 'not json', '{"state":null}']) {
       const storage = fakeStorage(old === undefined ? {} : { [OLD_KEY]: old });
       const before = new Map(storage.all);
       carryOver(storage);
       expect(storage.all).toEqual(before);
     }
+  });
+
+  it('one damaged record takes nothing else with it, and the rest is carried over once', () => {
+    const good = { best: 5, attempts: 1, solvedAt: 1 };
+    const lessons = {
+      venn: { levelReached: 3, solved: { p1: good }, seen: ['a', 7] },
+      regex: { levelReached: 2, solved: { q1: { best: null, attempts: 1, solvedAt: 1 }, q2: good }, seen: [] },
+      lists: { levelReached: null, solved: { r1: good } },
+      broken: 5,
+    };
+    const storage = fakeStorage({ [OLD_KEY]: JSON.stringify({ state: { nickname: 'Ada', lessons }, version: 0 }) });
+    expect(readOld(storage)?.nickname).toBe('Ada');
+    carryOver(storage);
+    expect(JSON.parse(storage.getItem(PLACE)!).value.lessons).toEqual({
+      venn: { levelReached: 3, solved: { p1: good }, seen: ['a'] },
+      regex: { levelReached: 2, solved: { q2: good }, seen: [] },
+      lists: { levelReached: 1, solved: { r1: good }, seen: [] },
+    });
+    expect(storage.getItem(CARRIED_KEY)).not.toBeNull();
   });
 
   it('tries again next time when the browser had no room', () => {

@@ -90,15 +90,34 @@ export function mergeProgress(account: ProgressDocument, device: ProgressDocumen
   return { ...device, ...account, lessons: mergeLessons(brought, account.lessons, 'max') };
 }
 
+/** The entries of `entries` that `read` can make sense of. */
+function readable<T>(entries: unknown, read: (entry: unknown) => T | undefined): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [id, entry] of Object.entries(entries ?? {})) {
+    const value = read(entry);
+    if (value !== undefined) out[id] = value;
+  }
+  return out;
+}
+
+/** One lesson as an earlier version saved it. A part that cannot be read is left out, not the rest with it. */
+function readOldLesson(raw: unknown): LessonProgress | undefined {
+  if (raw === null || typeof raw !== 'object') return undefined;
+  const { levelReached, solved, seen } = raw as Record<string, unknown>;
+  return Lesson.parse({
+    ...raw,
+    levelReached: z.number().catch(1).parse(levelReached),
+    solved: readable(solved, (record) => Puzzle.safeParse(record).data),
+    seen: Array.isArray(seen) ? seen.filter((id) => typeof id === 'string') : [],
+  });
+}
+
 /** What an earlier version saved (zustand's `{state, version}` envelope), or `null`. */
 export function readOld(storage: Pick<DeviceStorage, 'getItem'>): { nickname: string | null; lessons: Lessons } | null {
   try {
     const { state } = JSON.parse(storage.getItem(OLD_KEY) ?? 'null') as { state: Record<string, unknown> };
     const { nickname } = state;
-    return {
-      nickname: typeof nickname === 'string' ? nickname : null,
-      lessons: ProgressDocument.parse({ lessons: state.lessons }).lessons,
-    };
+    return { nickname: typeof nickname === 'string' ? nickname : null, lessons: readable(state.lessons, readOldLesson) };
   } catch {
     return null;
   }

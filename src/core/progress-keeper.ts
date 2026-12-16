@@ -11,6 +11,9 @@
  * known who is there, and after a save that failed (it is tried again). It is dropped only when
  * somebody else's progress comes on screen, since it is not theirs.
  *
+ * Until the saved progress is on screen (`ready`), only changes that add to it may be made: a
+ * reset would act on something the learner has not seen.
+ *
  * With no platform behind the page (local development) there is nobody to ask: progress is kept
  * in the browser and no sign-in is offered.
  */
@@ -23,10 +26,18 @@ export interface Kept {
   lessons: Lessons;
   /** Where they are kept; `null`: not known (yet, or the platform is failing). */
   where: 'device' | 'account' | null;
-  /** Something on screen could not be saved. It is tried again by itself. */
+  /** The saved progress is on screen and can be changed: a reset knows what it removes. */
+  ready: boolean;
+  /** A save to the account is on its way. */
+  saving: boolean;
+  /** Something could not be read or saved. It is tried again by itself. */
   unsaved: boolean;
-  /** The saved progress is from a newer version of this page: reload. */
+  /** The sign-in ended under a change that was not saved yet. Said until somebody signs in again. */
+  signedOut: boolean;
+  /** The account's progress is from a newer version of this page: reload. */
   outdated: boolean;
+  /** What this browser holds cannot be read, so nothing is written over it. */
+  damaged: boolean;
   /** This browser holds progress that the signed-in account does not have: offer to add it. */
   offer: boolean;
   /** There is a platform behind the page, so signing in is possible. */
@@ -94,24 +105,34 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
   let failed = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let canSignIn = false;
+  let asking: Promise<void> | null = null;
   let user: string | null | undefined;
   /** Counts the documents that came on screen: a change belongs to the one it was made on. */
   let shown = 0;
   let where: Kept['where'] = null;
   let visit = 0;
+  let signedOut = false;
+  /** The learner asked to sign out: what that drops, they know about. */
+  let leaving = false;
+  /** This browser's progress is being added to the account. */
+  let adding = false;
 
   const listeners = new Set<() => void>();
   const leaveListeners = new Set<() => void>();
 
   function view(): Kept {
-    const { value, readOnly, deviceCopy } = doc.get();
+    const { value, readOnly, deviceCopy, saving } = doc.get();
     if (where !== null) visit = shown; // not before their progress is here
     return {
       lessons: waiting.reduce((lessons, change) => change(lessons), value?.lessons ?? {}),
       where,
+      ready: where !== null && !readOnly,
+      saving: where === 'account' && (saving || sending || waiting.length > 0),
       unsaved: failed,
-      outdated: readOnly,
-      offer: deviceCopy !== undefined,
+      signedOut,
+      outdated: readOnly && where === 'account',
+      damaged: readOnly && where === 'device',
+      offer: adding || deviceCopy !== undefined,
       canSignIn,
       visit,
     };
@@ -134,11 +155,15 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
     if (where !== null && now !== where) {
       // Another document is coming on screen: what was still waiting was not made on it.
       shown += 1;
+      if (where === 'account' && !leaving && (sending || waiting.length > 0)) signedOut = true;
+      // Found out by a save: whoever is there now is already being read, so not a change to come.
+      if (!asking && !leaving) user = undefined;
       waiting = [];
       settle(true);
       leaveListeners.forEach((tell) => tell());
     }
     where = now;
+    if (where === 'account') signedOut = false;
     publish();
   });
 
@@ -149,19 +174,22 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
     return sent;
   }
   async function sendBatches(): Promise<void> {
-    if (sending ||  waiting.length === 0 || where === null || doc.get().readOnly) return;
-    sending = true;
+    if (sending || waiting.length === 0 || where === null || doc.get().readOnly) return;
     const batch = waiting;
     const on = shown;
     waiting = [];
-    // Runs up to its first wait at once, so a visitor's change is on the device before this returns.
-    await doc.change((d) => ({ ...d, lessons: batch.reduce((lessons, change) => change(lessons), d.lessons) }));
-    sending = false;
+    const done = doc.change((d) => ({ ...d, lessons: batch.reduce((lessons, change) => change(lessons), d.lessons) }));
+    // On the device it has happened already, or failed: whoever made the change reads it next.
+    if (where === 'account') {
+      sending = true;
+      await done;
+      sending = false;
+    }
     if (on === shown) {
       settle(doc.get().error === null);
       if (failed) waiting = [...batch, ...waiting];
-      publish();
     }
+    publish();
     if (!failed) await sendBatches();
   }
 
@@ -184,7 +212,6 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
     if (loaded) await send();
   }
 
-  let asking: Promise<void> | null = null;
   /** Ask who is there and read their progress again, keeping what is not saved yet. */
   function refresh(): Promise<void> {
     asking ??= ask().finally(() => {
@@ -204,13 +231,25 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
       return refresh();
     },
     refresh,
+    /**
+     * Make a change. It may run more than once, each time on the lessons as they then are. A
+     * visitor's is on the device when this returns. In an account, the changes made in one go (a
+     * solve, and the rung it opens) leave together, as one save.
+     */
     act(change: LessonsChange): void {
       waiting = [...waiting, change];
-      void send();
+      if (where === 'account') queueMicrotask(() => void send());
+      else void send();
       publish();
     },
     /** Add this browser's progress to the account. Resolves to whether it was saved. */
-    addToAccount: (): Promise<boolean> => doc.adoptDeviceCopy(),
+    async addToAccount(): Promise<boolean> {
+      adding = true;
+      const added = await doc.adoptDeviceCopy();
+      adding = false;
+      publish();
+      return added;
+    },
     /** Leave it in the browser, and do not ask this account again. */
     notNow: (): void => doc.dismissDeviceCopy(),
     /**
@@ -231,11 +270,13 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
         return 'failed';
       }
       user = null;
+      leaving = true;
       // Signed out from here on, whatever this answers: the account's progress leaves the screen first.
       await doc.load({ reset: true }).then(
         () => settle(true),
         () => settle(false),
       );
+      leaving = false;
       publish();
       return 'done';
     },

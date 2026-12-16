@@ -75,12 +75,23 @@ describe('a visitor', () => {
     expect(again.get().lessons).toEqual({});
   });
 
+  it('a damaged copy in the browser is not called a newer version, and is not written over', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { keeper, storage } = page({ storage: fakeStorage({ [PLACE]: '{"value":{"lessons":' }) });
+    await keeper.open();
+    keeper.act(solve('p1'));
+    await quiet();
+    expect(keeper.get()).toMatchObject({ where: 'device', damaged: true, outdated: false });
+    expect(storage.getItem(PLACE)).toBe('{"value":{"lessons":');
+  });
+
   it('in a browser that keeps nothing, goes on with what is in memory and says so', async () => {
     const storage = fakeStorage();
     storage.setItem = () => { throw new Error('QuotaExceeded'); };
     const { keeper } = page({ storage });
     await keeper.open();
     keeper.act(solve('p1'));
+    expect(solvedIn(keeper.get())).toEqual(['p1']); // at once: the next rung is counted from it
     keeper.act(solve('p2'));
     await quiet();
     expect(solvedIn(keeper.get())).toEqual(['p1', 'p2']);
@@ -138,12 +149,33 @@ describe('a signed-in person', () => {
     expect(platform.saves).toHaveLength(1);
   });
 
+  it('a solve and the rung it opens leave as one save, so closing the page at once loses neither', async () => {
+    const { keeper, platform } = page({ user: 'ada' });
+    await keeper.open();
+    platform.silent = true;
+    keeper.act(solve('p3'));
+    keeper.act((lessons) => ({ ...lessons, venn: { ...lessons.venn!, levelReached: 2 } }));
+    await quiet();
+    expect(platform.saves).toHaveLength(1);
+    expect(platform.of('ada')).toMatchObject({ lessons: { venn: { levelReached: 2, solved: { p3: { best: 5 } } } } });
+  });
+
+  it('says that a save is on its way until it is confirmed', async () => {
+    const { keeper } = page({ user: 'ada' });
+    await keeper.open();
+    expect(keeper.get()).toMatchObject({ ready: true, saving: false });
+    keeper.act(solve('p1'));
+    expect(keeper.get().saving).toBe(true);
+    await quiet();
+    expect(keeper.get()).toMatchObject({ saving: false, unsaved: false });
+  });
+
   it('when the platform fails from the start, nothing done is lost, and nothing is put on the device', async () => {
     const { keeper, platform, storage } = page({ user: 'ada' });
     platform.broken = 503;
     await keeper.open();
     keeper.act(solve('p1'));
-    expect(keeper.get()).toMatchObject({ where: null, unsaved: true });
+    expect(keeper.get()).toMatchObject({ where: null, ready: false, unsaved: true });
     expect(solvedIn(keeper.get())).toEqual(['p1']);
     platform.broken = null;
     await vi.waitFor(() => expect(solvedIn(platform.of('ada'))).toEqual(['p1']));
@@ -157,7 +189,7 @@ describe('a signed-in person', () => {
     await keeper.open();
     keeper.act(solve('p1'));
     await quiet();
-    expect(keeper.get().outdated).toBe(true);
+    expect(keeper.get()).toMatchObject({ outdated: true, damaged: false, ready: false });
     expect(platform.saves).toEqual([]);
   });
 });
@@ -178,7 +210,9 @@ describe('signing in with progress on the device', () => {
     expect(keeper.get().offer).toBe(true);
     expect(solvedIn(keeper.get())).toEqual(['p0']);
     expect(platform.saves).toEqual([]);
-    expect(await keeper.addToAccount()).toBe(true);
+    const adding = keeper.addToAccount();
+    expect(keeper.get().offer).toBe(true); // the question stays until the answer is saved
+    expect(await adding).toBe(true);
     expect(solvedIn(platform.of('ada')).sort()).toEqual(['p0', 'p1']);
     expect(keeper.get().offer).toBe(false);
     expect(storage.getItem(PLACE)).toBeNull();
@@ -269,6 +303,41 @@ describe('somebody else at the same page', () => {
     expect(await keeper.signOut({ force: true })).toBe('done');
     expect(platform.user).toBeNull();
     expect(keeper.get().lessons).toEqual({});
+  });
+
+  it('a save refused because the sign-in ended is said once, until somebody signs in again', async () => {
+    const { keeper, platform, storage } = page({ user: 'ada' });
+    await keeper.open();
+    platform.user = null;
+    keeper.act(solve('p1'));
+    await quiet();
+    expect(keeper.get()).toMatchObject({ where: 'device', ready: true, signedOut: true, unsaved: false, lessons: {} });
+    const { visit } = keeper.get();
+    keeper.act(solve('p2')); // goes on as a visitor
+    await keeper.refresh();
+    await quiet();
+    expect(solvedIn(keeper.get())).toEqual(['p2']);
+    expect(keeper.get()).toMatchObject({ signedOut: true, visit }); // the page is not started over a second time
+    expect(JSON.parse(storage.getItem(PLACE)!).value.lessons.venn.solved).toHaveProperty('p2');
+    platform.user = 'ada';
+    await keeper.refresh();
+    expect(keeper.get()).toMatchObject({ where: 'account', signedOut: false, offer: true });
+  });
+
+  it('signing out on purpose, or with nothing waiting, is not announced as a loss', async () => {
+    const { keeper, platform } = page({ user: 'ada' });
+    await keeper.open();
+    platform.broken = 503;
+    keeper.act(solve('p1'));
+    await quiet();
+    expect(await keeper.signOut({ force: true })).toBe('done');
+    expect(keeper.get().signedOut).toBe(false);
+    platform.broken = null;
+    platform.user = 'ada';
+    await keeper.refresh();
+    platform.user = null;
+    await keeper.refresh();
+    expect(keeper.get()).toMatchObject({ where: 'device', signedOut: false });
   });
 
   it('a refresh for the same person keeps everything, and is not a departure', async () => {

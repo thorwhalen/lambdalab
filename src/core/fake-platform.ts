@@ -19,6 +19,8 @@ export function fakePlatform() {
     user: null as string | null,
     /** Answer every request to the store with this status instead. */
     broken: null as number | null,
+    /** Never answer a save: the page was closed under it. */
+    silent: false,
     /** Refuse to sign anybody out. */
     stuck: false,
     /** Every save that reached the store, with how it was sent. */
@@ -55,6 +57,7 @@ export function fakePlatform() {
       const { value } = JSON.parse(init.body as string) as { value: unknown };
       platform.put(user, value);
       platform.saves.push({ user, value, keepalive: init.keepalive === true });
+      if (platform.silent) return new Promise(() => undefined);
       return reply(200, { etag: `"${stores.get(user)!.version}"` }, owner);
     }) as FetchLike,
   };

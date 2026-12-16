@@ -30,7 +30,7 @@ and expect them to stay consistent.
 |------|------|
 | `src/core/types.ts` | **SSOT**: Lesson, Level (the ladder), Resource, ScoreSubmission, Verdict |
 | `src/core/progress.ts` | the zustand store the page reads; `checkAdvance` is the one place a rung opens |
-| `src/core/progress-keeper.ts` | where progress is saved: the browser for a visitor, the account once signed in (`enlace-store`, vendored). Every change goes through `keeper.act`, as a function that may run more than once |
+| `src/core/progress-keeper.ts` | where progress is saved: the browser for a visitor, the account once signed in (`enlace-store`, vendored). Every change goes through `keeper.act`, as a function that may run more than once. Before `ready`, only changes that add may be made: resets are off |
 | `src/core/progress-doc.ts` | the saved document's schema, the merge of two copies, and the one-time carry-over from `lambdalab.progress.v1`. The nickname is never part of it |
 | `src/core/leaderboard.ts` | API client; **degrades to a localStorage board** when the backend is absent |
 | `src/lib/automata/` | simulate, regexParse, subset, thompson, minimize, equivalence, toRegex |

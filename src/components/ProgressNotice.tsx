@@ -6,6 +6,7 @@
  */
 import { useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { keeper } from '../core/progress';
+import type { Kept } from '../core/progress-keeper';
 
 /** The platform's sign-in page, which comes back to the address on screen afterwards. */
 const signInHref = () =>
@@ -70,12 +71,24 @@ function SignOut() {
   );
 }
 
-export function ProgressNotice({ className = '' }: { className?: string }) {
-  const { where, unsaved, outdated, offer, canSignIn } = useSyncExternalStore(keeper.subscribe, keeper.get);
+function SignIn() {
+  return (
+    <a
+      href={signInHref()}
+      // The address may have changed since this line was drawn.
+      onClick={(e: MouseEvent<HTMLAnchorElement>) => (e.currentTarget.href = signInHref())}
+      className={ACTION}
+    >
+      Sign in
+    </a>
+  );
+}
 
-  let said: ReactNode;
+/** What somebody must be told, or asked; `null`: nothing. */
+function matterOf(kept: Kept): ReactNode {
+  const { where, unsaved, signedOut, outdated, damaged, offer, canSignIn } = kept;
   if (outdated) {
-    said = (
+    return (
       <>
         Your progress was saved by a newer version of this page.{' '}
         <button type="button" className={ACTION} onClick={() => window.location.reload()}>
@@ -83,51 +96,68 @@ export function ProgressNotice({ className = '' }: { className?: string }) {
         </button>
       </>
     );
-  } else if (unsaved && where === 'device') {
-    said = 'This browser is not keeping your progress: it will be gone when you close the page.';
-  } else if (unsaved) {
-    said = (
+  }
+  if (signedOut && where === 'device') {
+    return (
       <>
-        Your progress could not be read or saved just now. Keep this page open, or{' '}
+        You were signed out. Your last change was not saved. <SignIn />
+      </>
+    );
+  }
+  if (damaged) {
+    return (
+      <>
+        The progress kept in this browser is damaged and cannot be read. What you do now will be gone when you
+        close the page.{canSignIn && <> <SignIn /> to keep new progress in an account.</>}
+      </>
+    );
+  }
+  if (unsaved && where === 'device') {
+    return 'This browser is not keeping your progress: it will be gone when you close the page.';
+  }
+  if (unsaved) {
+    return (
+      <>
+        {where === null
+          ? 'Your progress could not be read just now. It is not lost.'
+          : 'Your progress could not be read or saved just now.'}{' '}
+        Keep this page open, or{' '}
         <button type="button" className={ACTION} onClick={() => void keeper.refresh()}>
           try again
         </button>
         .
       </>
     );
-  } else if (offer) {
-    said = <HandOver />;
-  } else if (where === 'account') {
-    said = 'Saved to your account';
-  } else if (where === 'device') {
-    said = (
-      <>
-        Your progress is kept in this browser only.
-        {canSignIn && (
-          <>
-            {' '}
-            Have an account?{' '}
-            <a
-              href={signInHref()}
-              // The address may have changed since this line was drawn.
-              onClick={(e: MouseEvent<HTMLAnchorElement>) => (e.currentTarget.href = signInHref())}
-              className={ACTION}
-            >
-              Sign in
-            </a>
-          </>
-        )}
-      </>
-    );
   }
+  return offer ? <HandOver /> : null;
+}
 
+/** Where progress is kept, when all is well. */
+function placeOf({ where, saving, canSignIn }: Kept): ReactNode {
+  if (where === null) return 'Your progress is still on its way.';
+  if (where === 'account') return saving ? 'Saving to your account…' : 'Saved to your account';
   return (
-    <div role="status" className={`text-sm leading-relaxed text-ink-400 ${said ? className : ''}`}>
-      {said}
-      {where === 'account' && (
-        // Under the two buttons of the hand-over it is a line of its own.
-        <span className={offer ? 'mt-2 block' : undefined}>
-          {offer ? '' : outdated || unsaved ? ' ' : ' · '}
+    <>
+      Your progress is kept in this browser only.{canSignIn && <> Have an account? <SignIn /></>}
+    </>
+  );
+}
+
+/** Where progress is kept, as the keeper last said. */
+export const useKept = (): Kept => useSyncExternalStore(keeper.subscribe, keeper.get);
+
+export function ProgressNotice({ className = '' }: { className?: string }) {
+  const kept = useKept();
+  const matter = matterOf(kept);
+  return (
+    <div className={`text-sm leading-relaxed text-ink-400 ${className}`}>
+      {/* Read aloud when it appears. The line below is not: it changes with every save. */}
+      <div role="status">{matter}</div>
+      {!matter && placeOf(kept)}
+      {kept.where === 'account' && (
+        // Under a matter it is a line of its own.
+        <span className={matter ? 'mt-2 block' : undefined}>
+          {!matter && ' · '}
           <SignOut />
         </span>
       )}
