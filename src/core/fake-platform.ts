@@ -19,6 +19,8 @@ export function fakePlatform() {
     user: null as string | null,
     /** Answer every request to the store with this status instead. */
     broken: null as number | null,
+    /** Refuse to sign anybody out. */
+    stuck: false,
     /** Every save that reached the store, with how it was sent. */
     saves: [] as { user: string; value: unknown; keepalive: boolean }[],
     /** What an account holds, as another device would have left it. */
@@ -32,6 +34,12 @@ export function fakePlatform() {
       const { user } = platform;
       if (url === '/auth/whoami') return reply(200, { user_id: user, email: user && `${user}@example.com` });
       if (url === '/auth/csrf') return reply(200, { csrf: 'token' });
+      if (url === '/auth/logout') {
+        const allowed = init?.method === 'POST' && (init.headers as Record<string, string>)['X-CSRF-Token'] === 'token';
+        if (!allowed || platform.stuck) return reply(403, { detail: 'CSRF check failed' });
+        platform.user = null;
+        return reply(200, { ok: true });
+      }
       if (platform.broken) return reply(platform.broken, { detail: 'broken' });
       if (user === null) return reply(401, { detail: 'Not authenticated' });
       const owner = `tag-of-${user}`;

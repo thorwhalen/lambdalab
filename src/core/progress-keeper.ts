@@ -31,7 +31,11 @@ export interface Kept {
   offer: boolean;
   /** There is a platform behind the page, so signing in is possible. */
   canSignIn: boolean;
+  /** Another number once another person's progress is on screen: what the last one typed must go with them. */
+  visit: number;
 }
+
+export type SignedOut = 'done' | 'unsaved' | 'failed';
 
 export interface KeeperOptions {
   fetch?: FetchLike;
@@ -44,6 +48,8 @@ export interface KeeperOptions {
 const KEEPALIVE_MAX_BYTES = 60_000;
 /** Who is there must answer within this long, or the page goes on without. */
 const WHOAMI_TIMEOUT_MS = 8_000;
+/** How long a sign-out waits for a save that is on its way. */
+const LAST_SAVE_TIMEOUT_MS = 5_000;
 
 /** A `fetch` whose saves go on when the page closes under them. */
 const outliving =
@@ -92,12 +98,14 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
   /** Counts the documents that came on screen: a change belongs to the one it was made on. */
   let shown = 0;
   let where: Kept['where'] = null;
+  let visit = 0;
 
   const listeners = new Set<() => void>();
   const leaveListeners = new Set<() => void>();
 
   function view(): Kept {
     const { value, readOnly, deviceCopy } = doc.get();
+    if (where !== null) visit = shown; // not before their progress is here
     return {
       lessons: waiting.reduce((lessons, change) => change(lessons), value?.lessons ?? {}),
       where,
@@ -105,6 +113,7 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
       outdated: readOnly,
       offer: deviceCopy !== undefined,
       canSignIn,
+      visit,
     };
   }
   let state = view();
@@ -133,9 +142,14 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
     publish();
   });
 
+  let sent: Promise<void> = Promise.resolve();
   /** Hand what is waiting to the document, one batch at a time. */
-  async function send(): Promise<void> {
-    if (sending || waiting.length === 0 || where === null || doc.get().readOnly) return;
+  function send(): Promise<void> {
+    if (!sending) sent = sendBatches();
+    return sent;
+  }
+  async function sendBatches(): Promise<void> {
+    if (sending ||  waiting.length === 0 || where === null || doc.get().readOnly) return;
     sending = true;
     const batch = waiting;
     const on = shown;
@@ -148,7 +162,7 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
       if (failed) waiting = [...batch, ...waiting];
       publish();
     }
-    if (!failed) await send();
+    if (!failed) await sendBatches();
   }
 
   async function ask(): Promise<void> {
@@ -199,6 +213,32 @@ export function createProgressKeeper(options: KeeperOptions = {}) {
     addToAccount: (): Promise<boolean> => doc.adoptDeviceCopy(),
     /** Leave it in the browser, and do not ask this account again. */
     notNow: (): void => doc.dismissDeviceCopy(),
+    /**
+     * Sign out, once what is on its way is saved. `unsaved`: something could not be, and signing out
+     * would lose it, so nothing was done; `force` goes ahead all the same. `failed`: still signed in.
+     */
+    async signOut({ force = false } = {}): Promise<SignedOut> {
+      await Promise.race([send(), new Promise((done) => setTimeout(done, LAST_SAVE_TIMEOUT_MS))]);
+      if (!force && (sending || waiting.length > 0)) return 'unsaved';
+      try {
+        const res = await http('/auth/logout', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-CSRF-Token': await csrf({ refresh: true }) },
+        });
+        if (!res.ok) return 'failed';
+      } catch {
+        return 'failed';
+      }
+      user = null;
+      // Signed out from here on, whatever this answers: the account's progress leaves the screen first.
+      await doc.load({ reset: true }).then(
+        () => settle(true),
+        () => settle(false),
+      );
+      publish();
+      return 'done';
+    },
     get: (): Kept => state,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);

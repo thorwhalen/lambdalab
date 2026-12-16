@@ -51,6 +51,25 @@ function HandOver() {
   );
 }
 
+/** "Sign out", always there for a signed-in person: the computer may be shared. */
+function SignOut() {
+  const [state, setState] = useState<'idle' | 'leaving' | 'unsaved' | 'failed'>('idle');
+  const leave = async (force: boolean) => {
+    setState('leaving');
+    const result = await keeper.signOut({ force });
+    setState(result === 'done' ? 'idle' : result);
+  };
+  return (
+    <>
+      {state === 'unsaved' && 'Some progress may not be saved yet, and signing out would lose it. '}
+      {state === 'failed' && 'You are still signed in: that did not work. '}
+      <button type="button" className={`${ACTION} disabled:cursor-wait disabled:opacity-60`} disabled={state === 'leaving'} onClick={() => void leave(state === 'unsaved')}>
+        {state === 'leaving' ? 'Signing out…' : state === 'unsaved' ? 'Sign out anyway' : state === 'failed' ? 'Try again' : 'Sign out'}
+      </button>
+    </>
+  );
+}
+
 export function ProgressNotice({ className = '' }: { className?: string }) {
   const { where, unsaved, outdated, offer, canSignIn } = useSyncExternalStore(keeper.subscribe, keeper.get);
 
@@ -105,6 +124,13 @@ export function ProgressNotice({ className = '' }: { className?: string }) {
   return (
     <div role="status" className={`text-sm leading-relaxed text-ink-400 ${said ? className : ''}`}>
       {said}
+      {where === 'account' && (
+        // Under the two buttons of the hand-over it is a line of its own.
+        <span className={offer ? 'mt-2 block' : undefined}>
+          {offer ? '' : outdated || unsaved ? ' ' : ' · '}
+          <SignOut />
+        </span>
+      )}
     </div>
   );
 }

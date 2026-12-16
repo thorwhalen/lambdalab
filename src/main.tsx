@@ -1,5 +1,5 @@
 /** Entry point. Mounts the router under whatever base path enlace gave us. */
-import { StrictMode } from 'react';
+import { StrictMode, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
@@ -17,10 +17,15 @@ const OPEN_WITHIN_MS = 1500;
 /** Coming back to the page sooner than this does not ask the platform again. */
 const REFRESH_AFTER_MS = 30_000;
 
+/** A new person starts from a new page: what the last one typed or had open goes with them. */
+function Visit() {
+  return <App key={useSyncExternalStore(keeper.subscribe, () => keeper.get().visit)} />;
+}
+
 const app = (
   <StrictMode>
     <BrowserRouter basename={basename}>
-      <App />
+      <Visit />
       <UndoToast />
     </BrowserRouter>
   </StrictMode>

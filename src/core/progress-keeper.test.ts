@@ -241,6 +241,36 @@ describe('somebody else at the same page', () => {
     expect(storage.getItem(PLACE)).toBeNull();
   });
 
+  it('signing out waits for the save on its way, then leaves nothing of theirs in the browser', async () => {
+    const { keeper, platform, storage } = page({ user: 'ada' });
+    await keeper.open();
+    const { visit } = keeper.get();
+    keeper.act(solve('p1'));
+    keeper.act(solve('p2')); // waits behind the first
+    expect(await keeper.signOut()).toBe('done');
+    expect(solvedIn(platform.of('ada'))).toEqual(['p1', 'p2']);
+    expect(keeper.get()).toMatchObject({ where: 'device', lessons: {}, unsaved: false, canSignIn: true });
+    expect(keeper.get().visit).not.toBe(visit);
+    expect(storage.all.size).toBe(0);
+  });
+
+  it('a sign-out that would lose progress is not done unless insisted on; one that fails says so', async () => {
+    const { keeper, platform } = page({ user: 'ada' });
+    await keeper.open();
+    platform.stuck = true;
+    expect(await keeper.signOut()).toBe('failed');
+    expect(keeper.get().where).toBe('account');
+    platform.stuck = false;
+    platform.broken = 503;
+    keeper.act(solve('p1'));
+    expect(await keeper.signOut()).toBe('unsaved');
+    expect(platform.user).toBe('ada');
+    expect(solvedIn(keeper.get())).toEqual(['p1']);
+    expect(await keeper.signOut({ force: true })).toBe('done');
+    expect(platform.user).toBeNull();
+    expect(keeper.get().lessons).toEqual({});
+  });
+
   it('a refresh for the same person keeps everything, and is not a departure', async () => {
     const { keeper } = page({ user: 'ada' });
     await keeper.open();
