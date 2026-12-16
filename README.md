@@ -61,7 +61,7 @@ src/
               by exhaustive model checking over small domains
   components/ shared UI (the automaton canvas, the tile palette, the ladder)
   lessons/    one directory per lesson: content, puzzles, page
-server.py     FastAPI — the nickname-only leaderboards. No accounts, no tracking.
+server.py     FastAPI — the nickname-only leaderboards. No tracking.
 ```
 
 The engines are the interesting part. Both are property-tested against
@@ -96,6 +96,12 @@ npm run build      # emits frontend/ (what enlace serves)
 The leaderboard backend is optional in development: with no server running, the
 client falls back to a localStorage board and tells you it has done so.
 
+Progress needs no backend either: it is kept in the browser (`localStorage`). On a
+platform with accounts ([enlace](https://github.com/i2mint/enlace) with
+`user_store = true`), a signed-in learner's progress is kept in their account instead,
+and progress already in the browser is offered to the account, never merged unasked
+(`src/core/progress-keeper.ts`). The leaderboard nickname always stays in the browser.
+
 To run the backend too:
 
 ```bash
@@ -104,7 +110,7 @@ uvicorn server:app --reload --port 8000
 
 ## Deployment
 
-Deployed as an app on the [enlace](https://github.com/thorwhalen/enlace) platform.
+Deployed as an app on the [enlace](https://github.com/i2mint/enlace) platform.
 `app.toml` declares the build; `platform.toml` in `tw_platform` registers it.
 
 ## Licence

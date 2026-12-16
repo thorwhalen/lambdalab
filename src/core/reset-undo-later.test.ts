@@ -1,11 +1,12 @@
 import { getUndoOffers } from 'undo-toast';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useProgress } from './progress';
+import { keeper, useProgress } from './progress';
 import { resetWithUndo } from './reset-undo';
 
 /** The reset's toast stays until closed (no trash, no history), so progress can be made before Undo. */
 describe('Undo of a reset never takes away progress made after it', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await keeper.open(); // a reset is off until the saved progress is on screen
     getUndoOffers().close();
     useProgress.getState().restoreLessons({});
   });

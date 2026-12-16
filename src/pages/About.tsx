@@ -1,6 +1,7 @@
 /** What this is, who it is for, and the principles it is built on. */
 import { resetWithUndo } from '../core/reset-undo';
 import { useProgress } from '../core/progress';
+import { ProgressNotice, useKept } from '../components/ProgressNotice';
 import { Button } from '../components/ui';
 
 const PRINCIPLES: Array<{ title: string; body: string }> = [
@@ -32,6 +33,7 @@ const PRINCIPLES: Array<{ title: string; body: string }> = [
 
 export function About() {
   const { nickname, setNickname, resetAll } = useProgress();
+  const { ready } = useKept();
 
   return (
     <div className="max-w-3xl">
@@ -45,9 +47,10 @@ export function About() {
       </p>
 
       <p className="mt-4 leading-relaxed text-ink-400">
-        It is free, it has no accounts, and it collects nothing about you. Your progress lives in
-        this browser. The only thing that ever reaches the server is a nickname and a score, and
-        only if you post one to a leaderboard.
+        It is free, and you do not need an account. Your progress is kept in this browser, or in
+        your account if you are signed in, so that it follows you to another device. Your nickname
+        stays in this browser: it reaches the server only with a score you post to a leaderboard,
+        and is never linked to an account.
       </p>
 
       <h2 className="mt-12 text-2xl font-bold tracking-tight text-ink-100">
@@ -76,8 +79,10 @@ export function About() {
           />
         </label>
         <div className="mt-5 border-t border-ink-700 pt-4">
+          <ProgressNotice className="mb-4" />
           <Button
             variant="danger"
+            disabled={!ready}
             onClick={() => resetWithUndo(resetAll, 'All your progress erased')}
           >
             Erase all my progress

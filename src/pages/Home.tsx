@@ -7,6 +7,7 @@
  */
 import { Link } from 'react-router-dom';
 import { LESSONS, UNITS, lessonsInUnit, type LessonEntry } from '../lessons/registry';
+import { ProgressNotice } from '../components/ProgressNotice';
 import { useProgress } from '../core/progress';
 
 const ACCENT_RING: Record<string, string> = {
@@ -93,6 +94,7 @@ export function Home() {
         <p className="mt-6 font-mono text-sm text-ink-600">
           {readyCount} of {LESSONS.length} modules built · more landing regularly
         </p>
+        <ProgressNotice className="mt-3" />
       </section>
 
       <div className="flex flex-col gap-14">

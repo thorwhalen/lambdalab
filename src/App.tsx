@@ -40,7 +40,7 @@ function Footer() {
           too many questions.
         </p>
         <p className="mt-1">
-          Everything here is free. Your progress lives in your browser; there are no accounts.
+          Everything here is free, and no account is needed.
         </p>
       </div>
     </footer>
