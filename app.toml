@@ -20,3 +20,11 @@ frontend_dir = "frontend"
 install  = ["npm", "ci", "--no-audit", "--no-fund", "--no-progress"]
 build    = ["npm", "run", "build:fast"]
 env_vars = ["VITE_PUBLIC_BASE"]
+
+# A site for children: no third-party tracker in the page. Page views are counted by the
+# platform as it serves them, with no script, no cookie and no identifier.
+[deploy]
+analytics = false
+
+[analytics]
+mode = "privacy"
