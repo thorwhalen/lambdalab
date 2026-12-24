@@ -17,7 +17,7 @@ import { resetWithUndo } from '../core/reset-undo';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Lesson } from '../core/types';
-import { follow, goToLevel, openAt } from '../core/level-on-screen';
+import { begin, follow, goToLevel, openAt } from '../core/level-on-screen';
 import { useProgress } from '../core/progress';
 import { LevelLadder } from './LevelLadder';
 import { ProgressNotice, useKept } from './ProgressNotice';
@@ -60,6 +60,7 @@ export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellPro
   if (shown !== opened) setOpened(shown);
   const { level } = shown;
   const goTo = (to: number) => setOpened((s) => goToLevel(s, to));
+  const begun = () => setOpened(begin);
   const onward = reached > level ? { level: level + 1, go: () => goTo(level + 1) } : null;
   /** A reset starts the activities again: nothing they say about earlier solves holds. */
   const [resets, setResets] = useState(0);
@@ -113,7 +114,7 @@ export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellPro
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1" onClickCapture={begun} onInputCapture={begun}>
           <Fragment key={resets}>{children({ level, reached, onward })}</Fragment>
         </div>
       </div>

@@ -27,7 +27,7 @@ export function LevelReached({
   const level = onward?.level ?? unlocked;
   if (level === null) return null;
   return (
-    <div className={`mt-3 rounded-xl border p-3 text-sm ${TONES[tone].box}`}>
+    <div role="status" className={`mt-3 rounded-xl border p-3 text-sm ${TONES[tone].box}`}>
       <b className={TONES[tone].title}>
         Level {level} {level === unlocked ? 'reached' : 'is open'}
       </b>{' '}

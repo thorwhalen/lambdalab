@@ -68,11 +68,12 @@ export function RegexLab({ level, onward }: { level: number; onward: Onward | nu
     () => LANGUAGE_PUZZLES.filter((p) => p.level <= level && !p.impossible),
     [level],
   );
-  // Going to another level starts at its first puzzle. (The pool holds the levels before it too.)
+  // Going to another level starts at its first puzzle, if it has one here. (The pool holds the levels before it too.)
   const [shownLevel, setShownLevel] = useState(level);
   if (level !== shownLevel) {
     setShownLevel(level);
-    setIndex(Math.max(0, pool.findIndex((p) => p.level === level)));
+    const first = pool.findIndex((p) => p.level === level);
+    if (first >= 0) setIndex(first);
   }
   const puzzle = pool[index % Math.max(1, pool.length)];
 
