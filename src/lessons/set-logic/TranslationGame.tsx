@@ -20,6 +20,7 @@ import { parseFormula, renderFormula } from '../../lib/logic/parse';
 import { logicEquivalent } from '../../lib/logic/equivalence';
 import { evaluate, freeVars } from '../../lib/logic/evaluate';
 import { LevelReached } from '../../components/LevelReached';
+import type { Onward } from '../../components/LessonShell';
 import { NO_SOLVES, checkAdvance, useProgress } from '../../core/progress';
 import { Button, Panel, Verdict } from '../../components/ui';
 import { FormulaStrip, TilePalette, useFormulaTokens } from '../../components/FormulaBuilder';
@@ -145,7 +146,7 @@ interface Wrong {
   because?: string;
 }
 
-export function TranslationGame({ level, onGoTo }: { level: number; onGoTo: (level: number) => void }) {
+export function TranslationGame({ level, onward }: { level: number; onward: Onward | null }) {
   const [mode, setMode] = useState<Mode>('read');
   const [index, setIndex] = useState(0);
   const [wrong, setWrong] = useState<Wrong | null>(null);
@@ -449,7 +450,7 @@ export function TranslationGame({ level, onGoTo }: { level: number; onGoTo: (lev
                 {puzzle.note && <p className="mt-2 text-ink-200">{puzzle.note}</p>}
               </Verdict>
 
-              {unlocked && <LevelReached level={unlocked} goal={LADDER[unlocked - 1].goal} tone="lam" onGo={onGoTo} />}
+              <LevelReached unlocked={unlocked} onward={onward} ladder={LADDER} tone="lam" />
 
               <div className="mt-3 flex gap-2">
                 <Button variant="primary" onClick={next}>

@@ -156,14 +156,14 @@ export function StringStepper({
       <div className="mb-3 flex items-center gap-2">
         <button
           className="tile !min-w-9 !py-1 !text-sm"
-          onClick={() => setPos((p) => Math.max(0, p - 1))}
+          onClick={() => setPos(Math.max(0, clamped - 1))}
           disabled={clamped === 0}
         >
           ◀
         </button>
         <button
           className="tile !min-w-9 !py-1 !text-sm"
-          onClick={() => setPos((p) => Math.min(maxPos, p + 1))}
+          onClick={() => setPos(Math.min(maxPos, clamped + 1))}
           disabled={clamped >= maxPos}
         >
           ▶

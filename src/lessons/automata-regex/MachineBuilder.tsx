@@ -30,6 +30,7 @@ import { StringLedger, StringStepper } from '../../components/StringTester';
 import { Button, Panel, Verdict } from '../../components/ui';
 import { Leaderboard, NicknameGate, useLeaderboard } from '../../components/Leaderboard';
 import { LevelReached } from '../../components/LevelReached';
+import type { Onward } from '../../components/LessonShell';
 import { NO_SOLVES, checkAdvance, useProgress } from '../../core/progress';
 import {
   BUILD_BOARD,
@@ -77,7 +78,7 @@ interface Wrong {
   weAccept: boolean;
 }
 
-export function MachineBuilder({ level, onGoTo }: { level: number; onGoTo: (level: number) => void }) {
+export function MachineBuilder({ level, onward }: { level: number; onward: Onward | null }) {
   const [index, setIndex] = useState(0);
   const [machine, setMachine] = useState<Automaton>(blank(['a', 'b']));
   const [active, setActive] = useState<StateId[]>([]);
@@ -280,7 +281,7 @@ export function MachineBuilder({ level, onGoTo }: { level: number; onGoTo: (leve
                 {puzzle.note && <p className="mt-2 text-ink-200">{puzzle.note}</p>}
               </Verdict>
 
-              {unlocked && <LevelReached level={unlocked} goal={LADDER[unlocked - 1].goal} tone="mach" onGo={onGoTo} />}
+              <LevelReached unlocked={unlocked} onward={onward} ladder={LADDER} tone="mach" />
 
               <Button
                 variant="primary"

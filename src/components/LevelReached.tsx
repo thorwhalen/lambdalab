@@ -1,4 +1,9 @@
-/** Said under a solve that reaches the next level: what it is about, and the way there. */
+/**
+ * Under a solve: the next level, when the learner has reached it, and the way there. It is there
+ * after every solve, not only the one that reached it: they may want one more puzzle first.
+ */
+import type { Level } from '../core/types';
+import type { Onward } from './LessonShell';
 import { Button } from './ui';
 
 /** The lesson's own colour, as whole class names so that Tailwind finds them. */
@@ -8,22 +13,30 @@ const TONES = {
 };
 
 export function LevelReached({
-  level,
-  goal,
+  unlocked,
+  onward,
+  ladder,
   tone,
-  onGo,
 }: {
-  level: number;
-  goal: string;
+  /** The level this very solve reached, if it did. It may be behind the one on screen. */
+  unlocked: number | null;
+  onward: Onward | null;
+  ladder: readonly Level[];
   tone: keyof typeof TONES;
-  onGo: (level: number) => void;
 }) {
+  const level = onward?.level ?? unlocked;
+  if (level === null) return null;
   return (
     <div className={`mt-3 rounded-xl border p-3 text-sm ${TONES[tone].box}`}>
-      <b className={TONES[tone].title}>Level {level} reached</b> — <span className="text-ink-300">{goal}</span>
-      <Button className="mt-2 block" onClick={() => onGo(level)}>
-        Go to level {level} →
-      </Button>
+      <b className={TONES[tone].title}>
+        Level {level} {level === unlocked ? 'reached' : 'is open'}
+      </b>{' '}
+      — <span className="text-ink-300">{ladder[level - 1].goal}</span>
+      {onward && (
+        <Button className="mt-2 block" onClick={onward.go}>
+          Go to level {level} →
+        </Button>
+      )}
     </div>
   );
 }

@@ -67,13 +67,13 @@ export function SetLogicPage() {
 
   return (
     <LessonShell lesson={setLogicLesson} hook={<Hook />} solvedAt={solvedAt}>
-      {({ level, goTo }) => (
+      {({ level, onward }) => (
         <>
           <Activity
             title="Translate"
             subtitle="Both directions. Read a formula and say what it means; read a sentence and build the formula."
           >
-            <TranslationGame level={level} onGoTo={goTo} />
+            <TranslationGame level={level} onward={onward} />
           </Activity>
 
           {level >= 3 && (

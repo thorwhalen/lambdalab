@@ -1,14 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { levelOnScreen } from './level-on-screen';
+import { follow, goToLevel, openAt, type Known } from './level-on-screen';
 
-describe('levelOnScreen', () => {
-  it('waits for the saved progress, then settles on the frontier', () => {
-    expect(levelOnScreen(null, 1, false)).toBeNull();
-    expect(levelOnScreen(null, 4, true)).toBe(4);
+const now = (reached: number, attempts: number, loaded: boolean): Known => ({ reached, attempts, loaded });
+
+describe('the level on screen', () => {
+  it('opens at the frontier, and stays when a solve reaches the next level', () => {
+    const shown = openAt(now(3, 9, true));
+    expect(follow(shown, now(4, 10, true)).level).toBe(3);
+    expect(follow(goToLevel(shown, 4), now(4, 10, true)).level).toBe(4);
   });
-  it('stays when a solve reaches the next level, and on a level the learner chose', () => {
-    const opened = levelOnScreen(null, 1, true);
-    expect(levelOnScreen(opened, 2, true)).toBe(1);
-    expect(levelOnScreen(3, 7, true)).toBe(3);
+
+  it('moves to the frontier when the saved progress comes and nothing was done yet', () => {
+    const shown = openAt(now(1, 0, false));
+    expect(follow(shown, now(1, 0, false))).toBe(shown);
+    expect(follow(shown, now(4, 12, true)).level).toBe(4);
+  });
+
+  it('stays, once the learner has begun, when the saved progress comes late or never', () => {
+    const begun = follow(openAt(now(1, 0, false)), now(1, 1, false));
+    expect(follow(begun, now(2, 3, false)).level).toBe(1);
+    expect(follow(begun, now(4, 15, true)).level).toBe(1);
+    const chosen = goToLevel(openAt(now(1, 0, false)), 2);
+    expect(follow(chosen, now(4, 12, true)).level).toBe(2);
   });
 });

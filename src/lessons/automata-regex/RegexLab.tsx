@@ -23,6 +23,7 @@ import { AutomatonCanvas } from '../../components/AutomatonCanvas';
 import { Button, Panel, Verdict } from '../../components/ui';
 import { Leaderboard, NicknameGate, useLeaderboard } from '../../components/Leaderboard';
 import { LevelReached } from '../../components/LevelReached';
+import type { Onward } from '../../components/LessonShell';
 import { NO_SOLVES, checkAdvance, useProgress } from '../../core/progress';
 import {
   LADDER,
@@ -48,7 +49,7 @@ function scoreFor(level: number, size: number, par: number): number {
   return Math.round(Math.max(base * FLOOR_FRACTION, base - penalty));
 }
 
-export function RegexLab({ level, onGoTo }: { level: number; onGoTo: (level: number) => void }) {
+export function RegexLab({ level, onward }: { level: number; onward: Onward | null }) {
   const [index, setIndex] = useState(0);
   const [src, setSrc] = useState('');
   const [result, setResult] = useState<
@@ -67,6 +68,12 @@ export function RegexLab({ level, onGoTo }: { level: number; onGoTo: (level: num
     () => LANGUAGE_PUZZLES.filter((p) => p.level <= level && !p.impossible),
     [level],
   );
+  // Going to another level starts at its first puzzle. (The pool holds the levels before it too.)
+  const [shownLevel, setShownLevel] = useState(level);
+  if (level !== shownLevel) {
+    setShownLevel(level);
+    setIndex(Math.max(0, pool.findIndex((p) => p.level === level)));
+  }
   const puzzle = pool[index % Math.max(1, pool.length)];
 
   const target = useMemo(() => {
@@ -291,7 +298,7 @@ export function RegexLab({ level, onGoTo }: { level: number; onGoTo: (level: num
                 )}
                 {puzzle.note && <p className="mt-2 text-ink-200">{puzzle.note}</p>}
               </Verdict>
-              {unlocked && <LevelReached level={unlocked} goal={LADDER[unlocked - 1].goal} tone="mach" onGo={onGoTo} />}
+              <LevelReached unlocked={unlocked} onward={onward} ladder={LADDER} tone="mach" />
               <Button
                 variant="primary"
                 className="mt-3"
