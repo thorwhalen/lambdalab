@@ -262,6 +262,17 @@ export function trace(a: Automaton, input: string): Trace {
 }
 
 /**
+ * The steps to show somebody who walks `input` through the machine. A run that dies ends on the
+ * step that kills it, with no state left: `trace` stops before it. A blank machine, with no
+ * state to start in, is dead from step 0.
+ */
+export function walk(a: Automaton, input: string): TraceStep[] {
+  if (a.states.length === 0) return [{ pos: 0, states: [] }];
+  const { steps, stuckAt } = trace(a, input);
+  return stuckAt === undefined ? steps : [...steps, { pos: stuckAt, states: [], consumed: input[stuckAt - 1] }];
+}
+
+/**
  * Why a machine is (or isn't) a DFA.
  *
  * Reported over Q × Σ (see `alphabetOf`), both sorted, so the report is stable.

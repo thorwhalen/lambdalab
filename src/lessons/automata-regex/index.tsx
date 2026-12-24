@@ -68,13 +68,13 @@ export function AutomataPage() {
 
   return (
     <LessonShell lesson={automataLesson} hook={<Hook />} solvedAt={solvedAt}>
-      {({ level }) => (
+      {({ level, onward }) => (
         <>
           <Activity
             title="Build the machine"
             subtitle="Drag out states, draw arrows, and make it accept exactly the right strings — no more and no fewer."
           >
-            <MachineBuilder level={level} />
+            <MachineBuilder key={level} level={level} onward={onward} />
           </Activity>
 
           {level >= 3 && (
@@ -82,7 +82,7 @@ export function AutomataPage() {
               title="Say it in one line"
               subtitle="The same languages, written as patterns instead of drawn as machines."
             >
-              <RegexLab level={level} />
+              <RegexLab level={level} onward={onward} />
             </Activity>
           )}
 

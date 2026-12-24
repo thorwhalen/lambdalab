@@ -14,14 +14,21 @@
  * rest, so no lesson has to reinvent progress tracking or the resource list.
  */
 import { resetWithUndo } from '../core/reset-undo';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Lesson } from '../core/types';
+import { begin, follow, goToLevel, openAt } from '../core/level-on-screen';
 import { useProgress } from '../core/progress';
 import { LevelLadder } from './LevelLadder';
 import { ProgressNotice, useKept } from './ProgressNotice';
 import { ResourceShelf } from './ResourceShelf';
 import { Button } from './ui';
+
+/** The level after the one on screen, when the learner has reached it, and the way there. */
+export interface Onward {
+  level: number;
+  go: () => void;
+}
 
 export interface LessonShellProps {
   lesson: Lesson;
@@ -32,7 +39,7 @@ export interface LessonShellProps {
    * filter their own content by this number — that is the whole disclosure
    * mechanism, and keeping it in one prop keeps every lesson honest.
    */
-  children: (ctx: { level: number; reached: number }) => ReactNode;
+  children: (ctx: { level: number; reached: number; onward: Onward | null }) => ReactNode;
   /** How many puzzles the learner has solved at a given rung. */
   solvedAt: (level: number) => number;
 }
@@ -40,12 +47,23 @@ export interface LessonShellProps {
 export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellProps) {
   const reached = useProgress((s) => s.lessons[lesson.id]?.levelReached ?? 1);
   const resetLesson = useProgress((s) => s.resetLesson);
-  const { ready } = useKept();
-  const [viewing, setViewing] = useState<number | null>(null);
+  const attempts = useProgress((s) =>
+    Object.values(s.lessons[lesson.id]?.solved ?? {}).reduce((sum, record) => sum + record.attempts, 0),
+  );
+  const { ready, where } = useKept();
 
-  // Default to the frontier: the newest thing you unlocked is the thing you
-  // came back for. But if you deliberately click an earlier rung, stay there.
-  const level = viewing ?? reached;
+  // Open at the frontier: the newest thing you unlocked is the thing you came
+  // back for. Then stay there until you click a rung or go on to the next level.
+  const now = { reached, attempts, loaded: where !== null };
+  const [opened, setOpened] = useState(() => openAt(now));
+  const shown = follow(opened, now);
+  if (shown !== opened) setOpened(shown);
+  const { level } = shown;
+  const goTo = (to: number) => setOpened((s) => goToLevel(s, to));
+  const begun = () => setOpened(begin);
+  const onward = reached > level ? { level: level + 1, go: () => goTo(level + 1) } : null;
+  /** A reset starts the activities again: nothing they say about earlier solves holds. */
+  const [resets, setResets] = useState(0);
 
   return (
     <div>
@@ -74,7 +92,7 @@ export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellPro
               levels={lesson.ladder}
               reached={reached}
               current={level}
-              onSelect={setViewing}
+              onSelect={goTo}
               solvedAt={solvedAt}
             />
             <div className="mt-4 border-t border-ink-700 pt-3">
@@ -83,7 +101,12 @@ export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellPro
                 variant="danger"
                 className="w-full !py-1.5 !text-xs"
                 disabled={!ready}
-                onClick={() => resetWithUndo(() => resetLesson(lesson.id), `Progress in “${lesson.title}” reset`, () => setViewing(1))}
+                onClick={() =>
+                  resetWithUndo(() => resetLesson(lesson.id), `Progress in “${lesson.title}” reset`, () => {
+                    goTo(1);
+                    setResets((n) => n + 1);
+                  })
+                }
               >
                 Reset this lesson
               </Button>
@@ -91,7 +114,9 @@ export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellPro
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1">{children({ level, reached })}</div>
+        <div className="min-w-0 flex-1" onClickCapture={begun} onInputCapture={begun}>
+          <Fragment key={resets}>{children({ level, reached, onward })}</Fragment>
+        </div>
       </div>
 
       {lesson.resources.length > 0 && (

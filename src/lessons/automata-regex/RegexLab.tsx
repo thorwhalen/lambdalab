@@ -22,6 +22,8 @@ import { accepts } from '../../lib/automata/simulate';
 import { AutomatonCanvas } from '../../components/AutomatonCanvas';
 import { Button, Panel, Verdict } from '../../components/ui';
 import { Leaderboard, NicknameGate, useLeaderboard } from '../../components/Leaderboard';
+import { LevelReached } from '../../components/LevelReached';
+import type { Onward } from '../../components/LessonShell';
 import { NO_SOLVES, checkAdvance, useProgress } from '../../core/progress';
 import {
   LADDER,
@@ -47,7 +49,7 @@ function scoreFor(level: number, size: number, par: number): number {
   return Math.round(Math.max(base * FLOOR_FRACTION, base - penalty));
 }
 
-export function RegexLab({ level }: { level: number }) {
+export function RegexLab({ level, onward }: { level: number; onward: Onward | null }) {
   const [index, setIndex] = useState(0);
   const [src, setSrc] = useState('');
   const [result, setResult] = useState<
@@ -66,6 +68,13 @@ export function RegexLab({ level }: { level: number }) {
     () => LANGUAGE_PUZZLES.filter((p) => p.level <= level && !p.impossible),
     [level],
   );
+  // Going to another level starts at its first puzzle, if it has one here. (The pool holds the levels before it too.)
+  const [shownLevel, setShownLevel] = useState(level);
+  if (level !== shownLevel) {
+    setShownLevel(level);
+    const first = pool.findIndex((p) => p.level === level);
+    if (first >= 0) setIndex(first);
+  }
   const puzzle = pool[index % Math.max(1, pool.length)];
 
   const target = useMemo(() => {
@@ -290,12 +299,7 @@ export function RegexLab({ level }: { level: number }) {
                 )}
                 {puzzle.note && <p className="mt-2 text-ink-200">{puzzle.note}</p>}
               </Verdict>
-              {unlocked && (
-                <div className="mt-3 rounded-xl border border-mach-500/50 bg-mach-500/12 p-3 text-sm">
-                  <b className="text-mach-400">Level {unlocked} reached</b> —{' '}
-                  <span className="text-ink-300">{LADDER[unlocked - 1].goal}</span>
-                </div>
-              )}
+              <LevelReached unlocked={unlocked} onward={onward} ladder={LADDER} tone="mach" />
               <Button
                 variant="primary"
                 className="mt-3"
