@@ -21,6 +21,7 @@ import {
   reachableStates,
   step,
   trace,
+  walk,
 } from './simulate';
 
 // ---------------------------------------------------------------------------
@@ -416,6 +417,11 @@ describe('trace', () => {
     expect(t.steps).toHaveLength(1);
     expect(t.steps[0].pos).toBe(0);
     expect(t.stuckAt).toBe(1);
+  });
+
+  it('walks up to the step that kills the run, and no further', () => {
+    expect(walk(evenZeros, '0x1')).toEqual([...trace(evenZeros, '0x1').steps, { pos: 2, states: [], consumed: 'x' }]);
+    for (const s of allStrings(['0', '1'], 4)) expect(walk(evenZeros, s)).toEqual(trace(evenZeros, s).steps);
   });
 
   it('gets stuck when the machine runs out of edges, not just out of alphabet', () => {

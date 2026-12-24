@@ -14,11 +14,12 @@
  * gave and the sentence you were asked for have different truth values. That
  * little picture is the entire pedagogical bet of this lesson.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import type { Formula, Model } from '../../lib/logic/types';
 import { parseFormula, renderFormula } from '../../lib/logic/parse';
 import { logicEquivalent } from '../../lib/logic/equivalence';
 import { evaluate, freeVars } from '../../lib/logic/evaluate';
+import { LevelReached } from '../../components/LevelReached';
 import { NO_SOLVES, checkAdvance, useProgress } from '../../core/progress';
 import { Button, Panel, Verdict } from '../../components/ui';
 import { FormulaStrip, TilePalette, useFormulaTokens } from '../../components/FormulaBuilder';
@@ -144,7 +145,7 @@ interface Wrong {
   because?: string;
 }
 
-export function TranslationGame({ level }: { level: number }) {
+export function TranslationGame({ level, onGoTo }: { level: number; onGoTo: (level: number) => void }) {
   const [mode, setMode] = useState<Mode>('read');
   const [index, setIndex] = useState(0);
   const [wrong, setWrong] = useState<Wrong | null>(null);
@@ -195,6 +196,12 @@ export function TranslationGame({ level }: { level: number }) {
     tokens.clear();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Another level is another set of puzzles: nothing said about the last one holds.
+  useLayoutEffect(() => {
+    reset();
+    setIndex(0);
+  }, [level, reset]);
 
   const next = () => {
     reset();
@@ -442,12 +449,7 @@ export function TranslationGame({ level }: { level: number }) {
                 {puzzle.note && <p className="mt-2 text-ink-200">{puzzle.note}</p>}
               </Verdict>
 
-              {unlocked && (
-                <div className="mt-3 rounded-xl border border-lam-500/50 bg-lam-500/12 p-3 text-sm">
-                  <b className="text-lam-400">Level {unlocked} reached</b> —{' '}
-                  <span className="text-ink-300">{LADDER[unlocked - 1].goal}</span>
-                </div>
-              )}
+              {unlocked && <LevelReached level={unlocked} goal={LADDER[unlocked - 1].goal} tone="lam" onGo={onGoTo} />}
 
               <div className="mt-3 flex gap-2">
                 <Button variant="primary" onClick={next}>

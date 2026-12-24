@@ -14,9 +14,10 @@
  * rest, so no lesson has to reinvent progress tracking or the resource list.
  */
 import { resetWithUndo } from '../core/reset-undo';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Lesson } from '../core/types';
+import { levelOnScreen } from '../core/level-on-screen';
 import { useProgress } from '../core/progress';
 import { LevelLadder } from './LevelLadder';
 import { ProgressNotice, useKept } from './ProgressNotice';
@@ -32,7 +33,7 @@ export interface LessonShellProps {
    * filter their own content by this number — that is the whole disclosure
    * mechanism, and keeping it in one prop keeps every lesson honest.
    */
-  children: (ctx: { level: number; reached: number }) => ReactNode;
+  children: (ctx: { level: number; reached: number; goTo: (level: number) => void }) => ReactNode;
   /** How many puzzles the learner has solved at a given rung. */
   solvedAt: (level: number) => number;
 }
@@ -43,9 +44,11 @@ export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellPro
   const { ready } = useKept();
   const [viewing, setViewing] = useState<number | null>(null);
 
-  // Default to the frontier: the newest thing you unlocked is the thing you
-  // came back for. But if you deliberately click an earlier rung, stay there.
-  const level = viewing ?? reached;
+  // Open at the frontier: the newest thing you unlocked is the thing you came
+  // back for. Then stay there until you click a rung or go on to the next level.
+  const settled = levelOnScreen(viewing, reached, ready);
+  useEffect(() => setViewing(settled), [settled]);
+  const level = settled ?? reached;
 
   return (
     <div>
@@ -91,7 +94,7 @@ export function LessonShell({ lesson, hook, children, solvedAt }: LessonShellPro
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1">{children({ level, reached })}</div>
+        <div className="min-w-0 flex-1">{children({ level, reached, goTo: setViewing })}</div>
       </div>
 
       {lesson.resources.length > 0 && (

@@ -29,6 +29,7 @@ import { AutomatonCanvas } from '../../components/AutomatonCanvas';
 import { StringLedger, StringStepper } from '../../components/StringTester';
 import { Button, Panel, Verdict } from '../../components/ui';
 import { Leaderboard, NicknameGate, useLeaderboard } from '../../components/Leaderboard';
+import { LevelReached } from '../../components/LevelReached';
 import { NO_SOLVES, checkAdvance, useProgress } from '../../core/progress';
 import {
   BUILD_BOARD,
@@ -76,7 +77,7 @@ interface Wrong {
   weAccept: boolean;
 }
 
-export function MachineBuilder({ level }: { level: number }) {
+export function MachineBuilder({ level, onGoTo }: { level: number; onGoTo: (level: number) => void }) {
   const [index, setIndex] = useState(0);
   const [machine, setMachine] = useState<Automaton>(blank(['a', 'b']));
   const [active, setActive] = useState<StateId[]>([]);
@@ -279,12 +280,7 @@ export function MachineBuilder({ level }: { level: number }) {
                 {puzzle.note && <p className="mt-2 text-ink-200">{puzzle.note}</p>}
               </Verdict>
 
-              {unlocked && (
-                <div className="mt-3 rounded-xl border border-mach-500/50 bg-mach-500/12 p-3 text-sm">
-                  <b className="text-mach-400">Level {unlocked} reached</b> —{' '}
-                  <span className="text-ink-300">{LADDER[unlocked - 1].goal}</span>
-                </div>
-              )}
+              {unlocked && <LevelReached level={unlocked} goal={LADDER[unlocked - 1].goal} tone="mach" onGo={onGoTo} />}
 
               <Button
                 variant="primary"

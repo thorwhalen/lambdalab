@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Automaton, StateId } from '../lib/automata/types';
-import { accepts, trace } from '../lib/automata/simulate';
+import { accepts, walk } from '../lib/automata/simulate';
 
 export function StringLedger({
   automaton,
@@ -89,21 +89,24 @@ export function StringStepper({
   alphabet: string[];
 }) {
   const [pos, setPos] = useState(0);
-  const t = useMemo(() => trace(automaton, input), [automaton, input]);
+  const steps = useMemo(() => walk(automaton, input), [automaton, input]);
 
   // Clamp when the input or the machine changes underneath us.
-  const maxPos = t.steps.length - 1;
+  const maxPos = steps.length - 1;
   const clamped = Math.min(pos, Math.max(0, maxPos));
 
   useEffect(() => {
-    onActiveChange(t.steps[clamped]?.states ?? []);
-  }, [t, clamped, onActiveChange]);
+    onActiveChange(steps[clamped]?.states ?? []);
+  }, [steps, clamped, onActiveChange]);
 
   useEffect(() => {
     setPos(0);
   }, [input]);
 
-  const done = clamped === maxPos && !t.stuckAt;
+  const now = steps[clamped].states;
+  // Over when the string is eaten, or before that when no state is left.
+  const done = clamped === maxPos;
+  const accepted = accepts(automaton, input);
 
   return (
     <div className="panel p-4">
@@ -139,7 +142,7 @@ export function StringStepper({
                 ${
                   i < clamped
                     ? 'border-ink-700 bg-ink-800 text-ink-500'
-                    : i === clamped
+                    : i === clamped && now.length > 0
                       ? 'border-lam-400 bg-lam-500/25 text-ink-100'
                       : 'border-ink-700 text-ink-300'
                 }`}
@@ -172,10 +175,10 @@ export function StringStepper({
 
       <div className="rounded-lg border border-ink-700 bg-ink-900 p-2.5 text-sm">
         <span className="text-ink-500">Could be in: </span>
-        {t.steps[clamped]?.states.length ? (
+        {now.length ? (
           <span className="font-mono text-ink-100">
             {'{'}
-            {t.steps[clamped].states.join(', ')}
+            {now.join(', ')}
             {'}'}
           </span>
         ) : (
@@ -183,9 +186,9 @@ export function StringStepper({
         )}
         {done && (
           <span
-            className={`ml-2 font-semibold ${t.accepted ? 'text-[var(--color-good)]' : 'text-[var(--color-bad)]'}`}
+            className={`ml-2 font-semibold ${accepted ? 'text-[var(--color-good)]' : 'text-[var(--color-bad)]'}`}
           >
-            → {t.accepted ? 'ACCEPT' : 'REJECT'}
+            → {accepted ? 'ACCEPT' : 'REJECT'}
           </span>
         )}
       </div>
